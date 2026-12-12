@@ -1,0 +1,1 @@
+import{j as o}from"./index--jcqQC5Q.js";import{R as t}from"./ResourcePage-DYReNt0D.js";import"./mockRepository-Zn35NKnE.js";import"./eye-CqV4yARJ.js";import"./arrow-right-d8UlXr9E.js";function a({page:r}){return o.jsx(t,{page:r})}export{a as default};
