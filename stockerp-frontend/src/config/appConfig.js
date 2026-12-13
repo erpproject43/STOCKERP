@@ -60,8 +60,22 @@ export const NAV_GROUPS = [
     items: [
       { label: "Company settings", path: "/app/admin/company", icon: "Building2" },
       { label: "Users & roles", path: "/app/admin/users", icon: "ShieldCheck" },
+      { label: "Invitations", path: "/app/admin/invitations", icon: "UsersRound" }, // ← nouvelle ligne
       { label: "Notifications", path: "/app/admin/notifications", icon: "Bell" },
       { label: "Subscription", path: "/app/admin/subscription", icon: "CreditCard" },
+    ],
+  },
+];
+export const ADMIN_NAV_GROUPS = [
+  {
+    label: "Platform",
+    items: [
+      { label: "Overview", path: "/app/platform/overview", icon: "LayoutDashboard" },
+      { label: "Companies", path: "/app/platform/companies", icon: "Building2" },
+      { label: "Managers", path: "/app/platform/managers", icon: "UsersRound" },
+      { label: "Subscriptions", path: "/app/platform/subscriptions", icon: "CreditCard" },
+      { label: "Support", path: "/app/platform/support", icon: "Bell" },
+      { label: "Logs", path: "/app/platform/logs", icon: "ClipboardList" },
     ],
   },
 ];

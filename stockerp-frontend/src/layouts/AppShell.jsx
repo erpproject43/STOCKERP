@@ -8,7 +8,7 @@ import {
   Package, PackageCheck, ReceiptText, Search, Settings2, ShieldCheck,
   ShoppingCart, Tags, TrendingUp, Truck, UsersRound, Wallet, Warehouse, X,
 } from "lucide-react";
-import { APP_NAME, NAV_GROUPS } from "../config/appConfig.js";
+import { APP_NAME, NAV_GROUPS, ADMIN_NAV_GROUPS } from "../config/appConfig.js";
 import { ERP_PAGES } from "../routes/pageRegistry.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -50,18 +50,25 @@ export default function AppShell({ children }) {
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
 
-  const page = ERP_PAGES.find((item) => matchPath({ path: item.path, end: true }, location.pathname));
+  const isAdmin = user?.role === "Admin";
+  const navGroups = isAdmin ? ADMIN_NAV_GROUPS : NAV_GROUPS;
+  const pageList = useMemo(() => (isAdmin
+    ? ADMIN_NAV_GROUPS.flatMap((group) => group.items).map((item) => ({ key: item.path, path: item.path, title: item.label, description: "" }))
+    : ERP_PAGES), [isAdmin]);
+  const initials = (user?.name || user?.email || "?").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
+  const page = pageList.find((item) => matchPath({ path: item.path, end: true }, location.pathname));
   const searchResults = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return [];
-    return ERP_PAGES.filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(query)).slice(0, 6);
-  }, [search]);
+    return pageList.filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(query)).slice(0, 6);
+  }, [search, pageList]);
 
   const toggleGroup = (label) => {
     setCollapsedGroups((groups) => ({ ...groups, [label]: !groups[label] }));
   };
-  const handleSignOut = () => {
-    signOut();
+  const handleSignOut = async () => {
+    await signOut();
     navigate("/login");
   };
   const handleSearchSubmit = (event) => {
@@ -80,12 +87,12 @@ export default function AppShell({ children }) {
         <button className="sidebar-close icon-button" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={18} /></button>
       </div>
       <div className="workspace-switcher">
-        <span className="workspace-avatar">CD</span>
-        <span><strong>Carthage Distribution</strong><small>Business workspace</small></span>
-        <ChevronDown size={15} />
+        <span className="workspace-avatar">{isAdmin ? "SP" : "CD"}</span>
+        <span><strong>{isAdmin ? "STOCKERP Platform" : "Carthage Distribution"}</strong><small>{isAdmin ? "Super Admin" : "Business workspace"}</small></span>
+        {!isAdmin && <ChevronDown size={15} />}
       </div>
       <nav className="sidebar-nav" aria-label="Main navigation">
-        {NAV_GROUPS.map((group) => {
+        {navGroups.map((group) => {
           const expanded = !collapsedGroups[group.label];
           return (
             <section className="nav-group" key={group.label}>
@@ -105,10 +112,10 @@ export default function AppShell({ children }) {
         })}
       </nav>
       <div className="sidebar-bottom">
-        <Link className="help-link" to="/app/admin/company"><CircleHelp size={17} />Help & support<ArrowUpRight size={14} /></Link>
+        <Link className="help-link" to={isAdmin ? "/app/platform/support" : "/app/admin/company"}><CircleHelp size={17} />Help & support<ArrowUpRight size={14} /></Link>
         <div className="sidebar-user">
-          <span className="user-avatar">MB</span>
-          <span className="sidebar-user-copy"><strong>{user?.name || "Mehdi Ben Ali"}</strong><small>{user?.role || "Workspace administrator"}</small></span>
+          <span className="user-avatar">{initials}</span>
+          <span className="sidebar-user-copy"><strong>{user?.name}</strong><small>{isAdmin ? "Platform administrator" : user?.role}</small></span>
           <button className="icon-button" aria-label="Sign out" onClick={handleSignOut}><LogOut size={16} /></button>
         </div>
       </div>
@@ -122,7 +129,7 @@ export default function AppShell({ children }) {
       <div className="app-main">
         <header className="topbar">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>
-          <div className="breadcrumb"><span>Workspace</span><ChevronRight size={15} /><strong>{page?.title || "Dashboard"}</strong></div>
+          <div className="breadcrumb"><span>{isAdmin ? "Platform" : "Workspace"}</span><ChevronRight size={15} /><strong>{page?.title || "Dashboard"}</strong></div>
           <div className="topbar-actions">
             <form className={`global-search ${showSearch ? "global-search-open" : ""}`} onSubmit={handleSearchSubmit} onClick={(event) => {
               if (!event.target.closest(".search-results,.search-dismiss")) setShowSearch(true);
@@ -134,9 +141,13 @@ export default function AppShell({ children }) {
               {showSearch && <button type="button" className="search-dismiss" aria-label="Close search" onClick={() => { setShowSearch(false); setSearch(""); }}><X size={14} /></button>}
             </form>
             <span className="topbar-divider" />
-            <IconButton label="View notifications" onClick={() => navigate("/app/admin/notifications")}><Bell size={18} /><i className="notification-dot" /></IconButton>
-            <IconButton label="Company settings" onClick={() => navigate("/app/admin/company")}><Settings2 size={18} /></IconButton>
-            <span className="topbar-avatar">MB</span>
+            {!isAdmin && (
+              <>
+                <IconButton label="View notifications" onClick={() => navigate("/app/admin/notifications")}><Bell size={18} /><i className="notification-dot" /></IconButton>
+                <IconButton label="Company settings" onClick={() => navigate("/app/admin/company")}><Settings2 size={18} /></IconButton>
+              </>
+            )}
+            <span className="topbar-avatar">{initials}</span>
           </div>
         </header>
         <main className="page-content">{children}</main>

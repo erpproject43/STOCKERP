@@ -1,20 +1,16 @@
 import apiClient from "./apiClient.js";
 
+const data = (request) => request.then((response) => response.data);
+
 export const authService = {
-  async login(credentials) {
-    const { data } = await apiClient.post("/auth/login", credentials);
-    return data;
-  },
-  async register(values) {
-    const { data } = await apiClient.post("/auth/register", values);
-    return data;
-  },
-  async requestPasswordReset(email) {
-    const { data } = await apiClient.post("/auth/forgot-password", { email });
-    return data;
-  },
-  async verifyEmail(email, code) {
-    const { data } = await apiClient.post("/auth/verify-email", { email, code });
-    return data;
-  },
+  login: (credentials) => data(apiClient.post("/auth/login", credentials)),
+  logout: () => data(apiClient.post("/auth/logout")),
+  requestPasswordReset: (email) => data(apiClient.post("/auth/forgot-password", { email })),
+  resetPassword: (token, password) => data(apiClient.post("/auth/reset-password", { token, password })),
+  checkInvitation: (token) => data(apiClient.get(`/auth/invitations/accept/${encodeURIComponent(token)}`)),
+  acceptInvitation: (token, values) => data(apiClient.post(`/auth/invitations/accept/${encodeURIComponent(token)}`, values)),
+  listInvitations: () => data(apiClient.get("/auth/invitations")),
+  invite: (values) => data(apiClient.post("/auth/invitations", values)),
+  resendInvitation: (id) => data(apiClient.post(`/auth/invitations/${id}/resend`)),
+  revokeInvitation: (id) => data(apiClient.delete(`/auth/invitations/${id}`)),
 };

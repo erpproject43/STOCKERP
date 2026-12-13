@@ -8,6 +8,7 @@ import {
 import { Button, FormField } from "../components/ui.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import { authService } from "../services/authservice.js";
 
 function Logo({ light = false }) {
   return <Link to="/" className={`public-logo ${light ? "public-logo-light" : ""}`}><span className="brand-mark">S</span><strong>STOCKERP</strong></Link>;
@@ -45,7 +46,7 @@ function PricingCard({ name, price, features, featured }) {
   return <article className={`pricing-card ${featured ? "pricing-featured" : ""}`}>{featured && <span className="pricing-popular">MOST POPULAR</span>}<h3>{name}</h3><p>{name === "Enterprise" ? "For complex operations and growing teams." : `A dependable foundation for ${name.toLowerCase()} teams.`}</p><strong className="pricing-amount">{price !== "Custom" && <small>TND</small>}{price}<small>{price === "Custom" ? "" : " / month"}</small></strong><ul>{features.map((feature) => <li key={feature}><Check size={15} />{feature}</li>)}</ul><Link to="/plans" className={featured ? "button button-primary" : "button button-secondary"}>Choose {name} <ArrowRight size={14} /></Link></article>;
 }
 
-function AuthFrame({ children, title, subtitle, aside = true }) {
+export function AuthFrame({ children, title, subtitle, aside = true }) {
   return (
     <div className={`auth-page ${aside ? "" : "auth-page-centered"}`}>
       <div className="auth-main"><header className="auth-header"><Logo /><Link to="/">Back to website <ArrowUpRight size={14} /></Link></header><main className="auth-content">{children}</main><footer className="auth-footer"><span>© 2026 STOCKERP</span><span>Secure business workspace</span></footer></div>
@@ -76,15 +77,19 @@ function AuthForm({ page }) {
     setValues((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
     setError("");
   };
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (page.key === "login") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email) || values.password.length < 8) {
         setError("Enter a valid work email and a password of at least 8 characters.");
         return;
       }
-      signIn(values.email);
-      navigate(location.state?.from?.pathname || "/app/dashboard", { replace: true });
+      try {
+        await signIn(values.email, values.password);
+        navigate(location.state?.from?.pathname || "/app/dashboard", { replace: true });
+      } catch (err) {
+        setError(err.message);
+      }
       return;
     }
     if (page.key === "forgotPassword") {
@@ -92,7 +97,12 @@ function AuthForm({ page }) {
         setError("Enter a valid work email address.");
         return;
       }
-      setSubmitted(true);
+      try {
+        await authService.requestPasswordReset(values.email);
+        setSubmitted(true);
+      } catch (err) {
+        setError(err.message);
+      }
       return;
     }
     if (page.key === "createAccount") {
@@ -169,9 +179,9 @@ function AuthForm({ page }) {
         {error && <div className="form-alert" role="alert">{error}</div>}
         <Button type="submit" className="button-full">{page.key === "login" ? <><LockKeyhole size={16} />Sign in to workspace</> : page.key === "createAccount" ? <>Create account <ArrowRight size={16} /></> : page.key === "forgotPassword" ? <>Send reset link <ArrowRight size={16} /></> : page.key === "emailVerification" ? <>Verify email <ArrowRight size={16} /></> : page.key === "companySetup" ? <>Continue to plans <ArrowRight size={16} /></> : <>Confirm subscription <ArrowRight size={16} /></>}</Button>
       </form>
-      {page.key === "login" && <div className="auth-between"><Link to="/forgot-password">Forgot password?</Link><span>Demo: any valid work email + password</span></div>}
+      {page.key === "login" && <div className="auth-between"><Link to="/forgot-password">Forgot password?</Link></div>}
       {page.key === "emailVerification" && <button className="auth-text-link button-link" onClick={() => notify("A new verification code has been sent.", "info")}>Didn't receive a code? Resend</button>}
-      {page.key === "login" && <div className="auth-switch">New to STOCKERP? <Link to="/create-account">Create an account</Link></div>}
+      {page.key === "login" && <div className="auth-switch">Access is by invitation only.</div>}
       {page.key === "createAccount" && <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>}
       {page.key === "forgotPassword" && <div className="auth-switch"><Link to="/login">Back to sign in</Link></div>}
     </div>
