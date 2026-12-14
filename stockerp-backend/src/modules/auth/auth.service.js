@@ -92,6 +92,10 @@ export async function logout(userId) {
   });
 }
 
+async function expireStale() {
+  await Invitation.updateMany({ status: "pending", expiresAt: { $lte: new Date() } }, { status: "expired" });
+  await Invitation.updateMany({ status: "revoked" }, { status: "cancelled" });
+}
 // ---------- Invitations ----------
 async function sendInvitationEmail(invitation, token) {
   const link = `${env.CLIENT_URL}/invitation/${token}`;
@@ -121,10 +125,7 @@ export async function invite(actor, body) {
   }
 
   if (await User.exists({ email })) throw httpError(409, "Un compte existe déjà avec cet email");
-  await Invitation.updateMany(
-    { email, status: "pending", expiresAt: { $lte: new Date() } },
-    { status: "revoked" },
-  );
+  await expireStale();
 
   const token = randomToken();
   let invitation;
@@ -145,25 +146,40 @@ export async function invite(actor, body) {
 
 const scope = (actor) => (actor.role === "Admin" ? { companyId: null } : { companyId: actor.companyId });
 
-export function listInvitations(actor) {
-  return Invitation.find(scope(actor)).sort({ createdAt: -1 }).limit(100);
+export async function listInvitations(actor, query = {}) {
+  await expireStale();
+  const filter = scope(actor);
+  if (["pending", "accepted", "expired", "cancelled"].includes(query.status)) filter.status = query.status;
+  return Invitation.find(filter).sort({ createdAt: -1 }).limit(100);
 }
 
 export async function revokeInvitation(actor, id) {
   const done = await Invitation.findOneAndUpdate(
-    { _id: id, status: "pending", ...scope(actor) },
-    { status: "revoked" },
+    { _id: id, status: { $in: ["pending", "expired"] }, ...scope(actor) },
+    { status: "cancelled" },
   );
   if (!done) throw httpError(404, "Invitation introuvable");
 }
 
 export async function resendInvitation(actor, id) {
+  await expireStale();
+  const filter = { _id: id, status: { $in: ["pending", "expired"] }, ...scope(actor) };
+  const current = await Invitation.findOne(filter);
+  if (!current) throw httpError(404, "Invitation introuvable");
+  if (await User.exists({ email: current.email })) throw httpError(409, "Un compte existe déjà avec cet email");
+
   const token = randomToken();
-  const invitation = await Invitation.findOneAndUpdate(
-    { _id: id, status: "pending", ...scope(actor) },
-    { tokenHash: sha256(token), expiresAt: new Date(Date.now() + INVITE_MS) },
-    { new: true },
-  );
+  let invitation;
+  try {
+    invitation = await Invitation.findOneAndUpdate(
+      filter,
+      { status: "pending", tokenHash: sha256(token), expiresAt: new Date(Date.now() + INVITE_MS) },
+      { new: true },
+    );
+  } catch (err) {
+    if (err.code === 11000) throw httpError(409, "Une autre invitation est déjà en attente pour cet email");
+    throw err;
+  }
   if (!invitation) throw httpError(404, "Invitation introuvable");
   await sendInvitationEmail(invitation, token);
 }
@@ -175,8 +191,12 @@ const pendingByToken = (token) => ({
 });
 
 export async function checkInvitation(token) {
-  const invitation = await Invitation.findOne(pendingByToken(token));
-  if (!invitation) throw httpError(404, "Invitation invalide ou expirée");
+  await expireStale();
+  const invitation = await Invitation.findOne({ tokenHash: sha256(String(token)) });
+  if (!invitation) throw httpError(404, "Lien d'invitation invalide");
+  if (invitation.status === "accepted") throw httpError(409, "Cette invitation a déjà été utilisée");
+  if (invitation.status === "cancelled") throw httpError(410, "Cette invitation a été annulée");
+  if (invitation.status === "expired") throw httpError(410, "Cette invitation a expiré");
   return {
     email: invitation.email,
     role: invitation.role,
@@ -250,8 +270,7 @@ export async function forgotPassword(body) {
     companyId: user.companyId,
     recipient: user.email,
     subject: "Réinitialisation du mot de passe",
-    text: `Lien valable 1 h : ${env.CLIENT_URL}/reset-password/${token}`,
-  });
+text: `Lien valable 30 minutes : ${env.CLIENT_URL}/reset-password?token=${token}&email=${encodeURIComponent(user.email)}`,  });
 }
 
 export async function resetPassword(body) {

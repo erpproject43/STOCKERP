@@ -11,6 +11,9 @@ import adminRoutes from "./modules/admin/admin.routes.js";
 import supportRoutes from "./modules/support/support.routes.js";
 // import erpRoutes from "./modules/erp/erp.routes.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
+import managerRoutes from "./modules/manager/manager.routes.js";
+import warehouseRoutes from "./modules/warehouse/warehouse.routes.js";
+
 import { openapi } from "./docs/openapi.js";
 
 const app = express();
@@ -33,7 +36,8 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/admin", adminRoutes);
 
 app.use("/api/v1/support", supportRoutes);
-
+app.use("/api/v1/manager", managerRoutes); 
+app.use("/api/v1/warehouse", warehouseRoutes);
 // app.use("/api/v1", authenticate, erpRoutes);
 app.use("/api/v1", notFound);
 app.use(errorHandler);

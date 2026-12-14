@@ -6,10 +6,19 @@ import { FormModal, InputField, SelectField } from "../modules/superadmin/FormMo
 import { rows, useData } from "../modules/superadmin/shared.js";
 import { authService } from "../services/authservice.js";
 
-const ROLES = ["Warehouse", "Sales", "Accountant", "Purchase"];
+const ROLE_LABELS = {
+  Warehouse: "Warehouse Staff",
+  Sales: "Sales Agent",
+  Purchase: "Purchase Agent",
+  Accountant: "Accountant",
+  Manager: "Manager",
+};
+const EMPLOYEE_ROLES = ["Warehouse", "Sales", "Purchase", "Accountant"];
+const STATUS_LABELS = { pending: "Pending", accepted: "Accepted", expired: "Expired", cancelled: "Cancelled" };
 
 function InvitationsList({ isAdmin }) {
   const { data, error, run } = useData(authService.listInvitations);
+  const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
@@ -17,28 +26,41 @@ function InvitationsList({ isAdmin }) {
 
   const close = () => { setOpen(false); setEmail(""); setRole(""); };
   const send = () => run(() => authService.invite(isAdmin ? { email } : { email, role }), "Invitation created.");
+  const cancel = (item) => {
+    if (!window.confirm(`Cancel the invitation for ${item.email}?`)) return;
+    run(() => authService.revokeInvitation(item.id), "Invitation cancelled.");
+  };
+  const items = (data ?? []).filter((i) => !status || i.status === status);
 
   return (
     <section className="content-card">
       <div className="card-toolbar">
-        <div><h2>Invitations</h2><span>{data?.length ?? 0} records</span></div>
-        <Button onClick={() => setOpen(true)}><Plus size={16} />{title}</Button>
+        <div><h2>Invitations</h2><span>{items.length} records</span></div>
+        <div className="toolbar-controls">
+          <label className="filter-select">
+            <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">All statuses</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <Button onClick={() => setOpen(true)}><Plus size={16} />{title}</Button>
+        </div>
       </div>
       {!data ? <p>{error || "Loading…"}</p> : (
         <DataTable
-          columns={[["email", "Email"], ["role", "Role"], ["expiresAt", "Expires", "date"], ["state", "Status", "status"]]}
-          rows={rows(data, (i) => ({ state: i.status }))}
-          rowActions={(item) => item.status === "pending" && (
+          columns={[["email", "Email"], ["roleLabel", "Role"], ["expiresAt", "Expires", "date"], ["state", "Status", "status"]]}
+          rows={rows(items, (i) => ({ roleLabel: ROLE_LABELS[i.role] ?? i.role, state: STATUS_LABELS[i.status] ?? i.status }))}
+          rowActions={(item) => ["pending", "expired"].includes(item.status) && (
             <>
               <button className="text-action" onClick={() => run(() => authService.resendInvitation(item.id), "Invitation sent again.")}>Resend</button>{" "}
-              <button className="text-action" onClick={() => run(() => authService.revokeInvitation(item.id), "Invitation cancelled.")}>Cancel</button>
+              <button className="text-action text-danger" onClick={() => cancel(item)}>Cancel</button>
             </>
           )}
         />
       )}
       <FormModal open={open} title={title} description="An email with a link valid for 72 hours will be sent." submitLabel="Send invitation" onClose={close} onSubmit={send}>
         <InputField label="Email" type="email" value={email} onChange={setEmail} />
-        {!isAdmin && <SelectField label="Role" value={role} onChange={setRole} options={ROLES.map((r) => [r, r])} />}
+        {!isAdmin && <SelectField label="Role" value={role} onChange={setRole} options={EMPLOYEE_ROLES.map((r) => [r, ROLE_LABELS[r]])} />}
       </FormModal>
     </section>
   );

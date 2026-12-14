@@ -10,6 +10,8 @@ const companySchema = new Schema({
   taxId: { type: String, trim: true, default: "" },
   address: { type: String, trim: true, default: "" },
   phone: { type: String, trim: true, default: "" },
+  logoUrl: { type: String, trim: true, default: "" },
+
   financeEmail: { type: String, trim: true, lowercase: true, default: "" },
   status: { type: String, enum: ["active", "suspended"], default: "active" },
 }, baseOptions);
@@ -72,6 +74,8 @@ const categorySchema = new Schema({
   name: { type: String, required: true, trim: true },
   code: { type: String, required: true, trim: true, uppercase: true },
   active: { type: Boolean, default: true },
+  description: { type: String, trim: true, default: "" },
+parentId: { type: objectId, ref: "Category", default: null },
 }, baseOptions);
 categorySchema.index({ companyId: 1, code: 1 }, { unique: true });
 
@@ -86,6 +90,8 @@ const productSchema = new Schema({
   minimum: { type: Number, min: 0, default: 0 },
   unit: { type: String, trim: true, default: "unit" },
   active: { type: Boolean, default: true },
+  description: { type: String, trim: true, default: "" },
+imageUrl: { type: String, trim: true, default: "" },
 }, baseOptions);
 productSchema.index({ companyId: 1, sku: 1 }, { unique: true });
 productSchema.index({ companyId: 1, barcode: 1 }, { unique: true, partialFilterExpression: { barcode: { $type: "string", $gt: "" } } });
@@ -144,6 +150,10 @@ const lineSchema = new Schema({
   subtotalMillis: { type: Number, min: 0, default: 0 },
   taxMillis: { type: Number, min: 0, default: 0 },
   totalMillis: { type: Number, min: 0, default: 0 },
+    orderLineId: { type: objectId },
+  damagedQuantity: { type: Number, min: 0, default: 0 },
+  unavailableQuantity: { type: Number, min: 0, default: 0 },
+  note: { type: String, trim: true, default: "" },
 }, { _id: true });
 
 const purchaseOrderSchema = new Schema({

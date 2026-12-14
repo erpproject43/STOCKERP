@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Bell, Check, CreditCard, Mail, MessageSquare, ShieldCheck,
@@ -9,6 +9,8 @@ import { useMockResource } from "../../hooks/useMockResource.js";
 import { COMPANY_FIELDS } from "../../routes/pageRegistry.js";
 import { useToast } from "../../context/ToastContext.jsx";
 import { formatTnd } from "../../utils/format.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { managerService } from "../../services/managerService.js";
 
 const COMPANY_STORAGE_KEY = "stockerp.company-settings";
 
@@ -71,6 +73,121 @@ function CompanySettings({ page }) {
   );
 }
 
+function ManagerCompanySettings({ page }) {
+  const { notify } = useToast();
+  const [company, setCompany] = useState({});
+  const [settings, setSettings] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await managerService.company();
+      setCompany(result.company || {});
+      setSettings(result.settings || {});
+    } catch (requestError) {
+      const message = requestError.message || "Impossible de charger les paramètres de l'entreprise.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    managerService.company()
+      .then((result) => {
+        if (!active) return;
+        setCompany(result.company || {});
+        setSettings(result.settings || {});
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        const message = requestError.message || "Impossible de charger les paramètres de l'entreprise.";
+        setError(message);
+        notify(message, "error");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [notify]);
+
+  const changeCompany = (event) => setCompany((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const changeSettings = (event) => setSettings((current) => ({
+    ...current,
+    [event.target.name]: event.target.type === "checkbox" ? event.target.checked : event.target.value,
+  }));
+  const save = async (event) => {
+    event?.preventDefault();
+    const companyPayload = {
+      name: company.name?.trim(),
+      taxId: company.taxId || "",
+      address: company.address || "",
+      phone: company.phone || "",
+      ...(company.financeEmail?.trim() ? { financeEmail: company.financeEmail.trim() } : {}),
+    };
+    const settingsPayload = {
+      currency: "TND",
+      vatRate: Number(settings.vatRate ?? 19),
+      invoicePrefix: settings.invoicePrefix || "INV",
+      purchasePrefix: settings.purchasePrefix || "PO",
+      allowOverReceipt: Boolean(settings.allowOverReceipt),
+    };
+    if (!companyPayload.name) {
+      notify("Le nom de l'entreprise est obligatoire.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      const [updatedCompany, updatedSettings] = await Promise.all([
+        managerService.updateCompany(companyPayload),
+        managerService.updateSettings(settingsPayload),
+      ]);
+      setCompany(updatedCompany);
+      setSettings(updatedSettings);
+      notify("Paramètres de l'entreprise enregistrés.");
+    } catch (requestError) {
+      notify(requestError.message || "Les paramètres n'ont pas pu être enregistrés.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="module-page">
+      <div className="page-heading-row"><div><div className="eyebrow">ADMINISTRATION</div><h1>{page.title}</h1><p>{page.description}</p></div><Button onClick={save} disabled={loading || saving}><Check size={16} />{saving ? "Saving…" : "Save settings"}</Button></div>
+      {loading
+        ? <div className="loading-page"><span className="loading-spinner" />Loading company settings…</div>
+        : error
+          ? <div className="empty-state"><strong>Settings unavailable</strong><span>{error}</span><Button variant="secondary" size="sm" onClick={load}>Retry</Button></div>
+          : <div className="settings-layout">
+            <aside className="settings-menu"><button className="settings-menu-active"><span>Business identity</span><ArrowRight size={15} /></button><button onClick={() => document.getElementById("manager-company-tax")?.scrollIntoView({ behavior: "smooth" })}>Currency, tax & numbering</button><button onClick={() => document.getElementById("manager-overreceipt")?.scrollIntoView({ behavior: "smooth" })}>Receiving policy</button></aside>
+            <form className="content-card settings-card" onSubmit={save}>
+              <div className="settings-section-head"><span className="settings-section-icon"><ShieldCheck size={18} /></span><div><h2>Business identity</h2><p>These details are managed by the company Manager.</p></div></div>
+              <div className="form-grid">
+                <FormField field={{ name: "name", label: "Company name" }} value={company.name} onChange={changeCompany} />
+                <FormField field={{ name: "taxId", label: "Tax registration number" }} value={company.taxId} onChange={changeCompany} />
+                <FormField field={{ name: "address", label: "Business address" }} value={company.address} onChange={changeCompany} />
+                <FormField field={{ name: "phone", label: "Phone" }} value={company.phone} onChange={changeCompany} />
+                <FormField field={{ name: "financeEmail", label: "Finance email", type: "email" }} value={company.financeEmail} onChange={changeCompany} />
+              </div>
+              <div className="settings-section-head settings-section-spaced" id="manager-company-tax"><span className="settings-section-icon"><CreditCard size={18} /></span><div><h2>Currency, tax & numbering</h2><p>The API stores all monetary values in millimes.</p></div></div>
+              <div className="form-grid">
+                <FormField field={{ name: "currency", label: "Base currency", type: "select", options: ["TND"] }} value="TND" onChange={() => {}} />
+                <FormField field={{ name: "vatRate", label: "Default VAT rate", type: "number" }} value={settings.vatRate ?? 19} onChange={changeSettings} />
+                <FormField field={{ name: "invoicePrefix", label: "Invoice prefix" }} value={settings.invoicePrefix || "INV"} onChange={changeSettings} />
+                <FormField field={{ name: "purchasePrefix", label: "Purchase order prefix" }} value={settings.purchasePrefix || "PO"} onChange={changeSettings} />
+                <label className="form-field" id="manager-overreceipt"><span>Allow over-receipt</span><input type="checkbox" name="allowOverReceipt" checked={Boolean(settings.allowOverReceipt)} onChange={changeSettings} /></label>
+              </div>
+              <div className="form-actions"><span className="form-hint">{saving ? "Saving changes…" : "All changes are persisted to the company API."}</span><Button type="submit" disabled={saving}><Check size={16} />Save settings</Button></div>
+            </form>
+          </div>}
+    </div>
+  );
+}
+
 function NotificationsPage({ page }) {
   const { records, update } = useMockResource("notifications");
   const [channels, setChannels] = useState({ inApp: true, email: true, lowStock: true, payments: true, deliveries: false });
@@ -117,7 +234,8 @@ function SubscriptionPage({ page }) {
 }
 
 export default function AdministrationPage({ page }) {
-  if (page.formType === "company") return <CompanySettings page={page} />;
+  const { user } = useAuth();
+  if (page.formType === "company") return user?.role === "Manager" ? <ManagerCompanySettings page={page} /> : <CompanySettings page={page} />;
   if (page.formType === "notifications") return <NotificationsPage page={page} />;
   if (page.formType === "subscription") return <SubscriptionPage page={page} />;
   return <ResourcePage page={page} />;

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import AppShell from "./layouts/AppShell.jsx";
 import NotFound from "./pages/NotFound.jsx";
-import { ERP_PAGES, PUBLIC_ROUTES } from "./routes/pageRegistry.js";
+import { ERP_PAGES, MANAGER_PAGE_KEYS, PUBLIC_ROUTES } from "./routes/pageRegistry.js";
 import { useAuth } from "./context/AuthContext.jsx";
 import LoadingPage from "./components/LoadingPage.jsx";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -24,6 +24,9 @@ function PrivateRoute({ children }) {
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === "Admin" && !pathname.startsWith("/app/platform")) {
     return <Navigate to="/app/platform/overview" replace />;
+  }
+  if (user.role === "Manager" && !ERP_PAGES.some((page) => page.path === pathname && MANAGER_PAGE_KEYS.has(page.key))) {
+    return <Navigate to="/app/dashboard" replace />;
   }
   return children;
 }

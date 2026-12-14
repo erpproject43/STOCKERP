@@ -37,7 +37,7 @@ router.post("/reset-password", limiter, handle(async (req, res) => {
 router.post("/invitations", canInvite, handle(async (req, res) =>
   res.status(201).json(await auth.invite(req.user, body(req)))));
 router.get("/invitations", canInvite, handle(async (req, res) =>
-  res.json(await auth.listInvitations(req.user))));
+  res.json(await auth.listInvitations(req.user, req.query))));
 router.post("/invitations/:id/resend", canInvite, handle(async (req, res) => {
   await auth.resendInvitation(req.user, validId(req));
   res.status(204).end();

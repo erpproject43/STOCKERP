@@ -1,1 +1,0 @@
-import{j as t}from"./index--jcqQC5Q.js";import{a as e,R as o}from"./ResourcePage-DYReNt0D.js";import"./mockRepository-Zn35NKnE.js";import"./eye-CqV4yARJ.js";import"./arrow-right-d8UlXr9E.js";function p({page:r}){return r.detailType==="customer"?t.jsx(e,{page:r}):t.jsx(o,{page:r})}export{p as default};

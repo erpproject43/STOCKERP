@@ -1,10 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowDownToLine, ArrowRight, Check, ChevronDown, Eye, FilePlus2,
   Plus, Printer, Search, Trash2,
 } from "lucide-react";
 import { useMockResource } from "../hooks/useMockResource.js";
+import { useERPResource } from "../hooks/useERPResource.js";
+import { getManagerPageConfig } from "../config/managerPageConfig.js";
+import { managerService } from "../services/managerService.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import WarehouseResourcePage from "./WarehouseResourcePage.jsx";
 import {
   createMockRecord,
   getMockRecords,
@@ -12,6 +17,7 @@ import {
 } from "../mocks/mockRepository.js";
 import { Button, DataTable, FormField, Modal, Pagination, StatCard, StatusBadge } from "./ui.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import InvitationsPage from "../pages/InvitationsPage.jsx";
 import { formatTnd } from "../utils/format.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -26,6 +32,7 @@ const ACTION_LABELS = {
   invoice: "Record payment",
   customerPayment: "Payment applied",
 };
+const MANAGER_EMPLOYEE_ROLES = ["Accountant", "Sales", "Warehouse", "Purchase"];
 
 function rowIdentifier(page, row) {
   if (page.key === "customers") return `/app/sales/customers/${encodeURIComponent(row.id)}`;
@@ -46,10 +53,10 @@ function ResourceForm({ fields, initialValues, onSubmit, onCancel, submitLabel }
     event.preventDefault();
     const nextErrors = {};
     fields.forEach((field) => {
-      if (field.required !== false && field.type !== "textarea" && !String(values[field.name] ?? "").trim()) {
+      if (field.required !== false && !String(values[field.name] ?? "").trim()) {
         nextErrors[field.name] = `${field.label} is required.`;
       }
-      if (field.type === "number" && values[field.name] !== "" && Number(values[field.name]) < 0) {
+      if (field.type === "number" && !field.allowNegative && values[field.name] !== "" && Number(values[field.name]) < 0) {
         nextErrors[field.name] = `${field.label} cannot be negative.`;
       }
     });
@@ -241,7 +248,258 @@ function performWorkflow(page, row, notify, navigate, updateCurrentRecord) {
   }
 }
 
-export default function ResourcePage({ page, compact = false }) {
+export default function ResourcePage(props) {
+  const { user } = useAuth();
+  // key : remet à zéro la recherche et la pagination en changeant de page
+  if (user?.role === "Manager") return <ManagerResourcePage key={props.page.key} {...props} />;
+  if (user?.role === "Warehouse") return <WarehouseResourcePage key={props.page.key} {...props} />;
+  return <MockResourcePage {...props} />;
+}
+
+function ManagerResourcePage({ page, compact = false }) {
+  const config = getManagerPageConfig(page.key);
+  const { notify } = useToast();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [pageNumber, setPageNumber] = useState(1);
+  const [editing, setEditing] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [choices, setChoices] = useState({ categories: [], products: [], warehouses: [] });
+  const pageSize = 7;
+  const params = {
+    page: pageNumber,
+    limit: pageSize,
+    ...(config?.searchable && search.trim() ? { search: search.trim() } : {}),
+    ...(config?.statuses && statusFilter ? { status: statusFilter } : {}),
+  };
+  const { records, pagination, loading, error, create, update, refresh } = useERPResource(page.dataKey, params);
+
+  useEffect(() => {
+    const needed = new Set((config?.fields || []).map((field) => field.name));
+    const needsCategories = needed.has("categoryId") || needed.has("parentId");
+    const needsProducts = needed.has("productId");
+    const needsWarehouses = needed.has("warehouseId");
+    if (!needsCategories && !needsProducts && !needsWarehouses) return undefined;
+    let active = true;
+    const fetchChoices = async () => {
+      try {
+        const [categories, products, warehouses] = await Promise.all([
+          needsCategories ? managerService.list("categories", { page: 1, limit: 100 }) : null,
+          needsProducts ? managerService.list("products", { page: 1, limit: 100 }) : null,
+          needsWarehouses ? managerService.list("warehouses", { page: 1, limit: 100 }) : null,
+        ]);
+        if (active) setChoices((current) => ({
+          categories: categories?.items || current.categories,
+          products: products?.items || current.products,
+          warehouses: warehouses?.items || current.warehouses,
+        }));
+      } catch (requestError) {
+        if (active) notify(requestError.message || "Impossible de charger les choix du formulaire.", "error");
+      }
+    };
+    fetchChoices();
+    return () => { active = false; };
+  }, [config, notify]);
+
+  const managerFields = (config?.fields || []).map((field) => {
+    if (field.name === "categoryId") return {
+      ...field,
+      options: choices.categories.map((item) => ({ value: item._id, label: item.name })),
+    };
+    if (field.name === "parentId") return {
+      ...field,
+      required: false,
+      options: choices.categories.map((item) => ({ value: item._id, label: item.name })),
+    };
+    if (field.name === "productId") return {
+      ...field,
+      options: choices.products.map((item) => ({ value: item._id, label: `${item.name} (${item.sku})` })),
+    };
+    if (field.name === "warehouseId") return {
+      ...field,
+      options: choices.warehouses.map((item) => ({ value: item._id, label: item.name })),
+    };
+    return field;
+  });
+
+  const openNew = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+  const openEdit = (record) => {
+    const values = page.key === "products"
+      ? {
+        name: record.name,
+        sku: record.sku,
+        categoryId: record.categoryId?._id || record.categoryId,
+        purchase: record.purchase,
+        selling: record.selling,
+        minimum: record.minimum,
+      }
+      : page.key === "categories"
+        ? { name: record.name, code: record.code, parentId: record.parentId?._id || record.parentId || "" }
+        : page.key === "warehouses"
+          ? { name: record.name, code: record.code || "", city: record.city || "", manager: record.manager || "", capacity: record.capacity ?? "" }
+          : { name: record.name, phone: record.phone || "", role: record.role };
+    setEditing({ ...record, formValues: values });
+    setFormOpen(true);
+  };
+  const save = async (values) => {
+    const result = editing
+      ? await update(editing._id, values)
+      : await create(values, page.prefix);
+    if (!result) return;
+    notify(`${editing ? "Modifications enregistrées pour" : "Élément créé"} ${result.reference || result.name || result._id}.`);
+    setFormOpen(false);
+    setEditing(null);
+  };
+  const runAdjustmentAction = async (record, action) => {
+    try {
+      await managerService.reviewAdjustment(record._id, action);
+      notify(action === "approve" ? "Ajustement approuvé et appliqué." : "Ajustement rejeté.");
+      await refresh();
+    } catch (requestError) {
+      notify(requestError.message || "L'ajustement n'a pas pu être traité.", "error");
+    }
+  };
+  const runUserAction = async (record, action) => {
+    try {
+      if (action === "reset") {
+        await managerService.resetUserAccess(record._id);
+        notify("La réinitialisation d'accès a été demandée.");
+      } else {
+        await managerService.setUserActive(record._id, action === "activate");
+        notify(action === "activate" ? "Compte activé." : "Compte désactivé.");
+      }
+      await refresh();
+    } catch (requestError) {
+      notify(requestError.message || "L'action sur l'utilisateur a échoué.", "error");
+    }
+  };
+  const exportCsv = async () => {
+    const exportType = {
+      salesReports: "sales",
+      purchasesReports: "purchases",
+      outstandingInvoices: "unpaid",
+      financialAging: "unpaid",
+    }[page.key];
+    if (exportType) {
+      try {
+        const blob = await managerService.exportReport(exportType);
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${exportType}.csv`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      } catch (requestError) {
+        notify(requestError.message || "L'export n'a pas pu être téléchargé.", "error");
+      }
+      return;
+    }
+    const columns = config?.columns || [];
+    const csv = [
+      columns.map(([, label]) => `"${label.replaceAll('"', '""')}"`).join(","),
+      ...records.map((record) => columns.map(([key]) => {
+        const value = key.split(".").reduce((current, part) => current?.[part], record);
+        return `"${String(value ?? "").replaceAll('"', '""')}"`;
+      }).join(",")),
+    ].join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${page.key}.csv`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    notify("CSV de la page actuelle téléchargé.", "info");
+  };
+
+  const columns = config?.columns || page.columns || [];
+  const amountColumn = columns.find(([, , type]) => type === "currency")?.[0];
+  const pageValue = amountColumn
+    ? records.reduce((sum, record) => sum + Number(record[amountColumn] || 0), 0)
+    : null;
+  const pages = Math.max(1, Math.ceil((pagination.total || 0) / pageSize));
+  const statusOptions = config?.statuses || [];
+  const rowActions = config?.adjustmentActions
+    ? (record) => record.status === "pending" && (
+      <>
+        <button className="text-action" onClick={() => runAdjustmentAction(record, "approve")}>Approve</button>
+        <button className="text-action text-danger" onClick={() => runAdjustmentAction(record, "reject")}>Reject</button>
+      </>
+    )
+    : config?.userActions
+      ? (record) => MANAGER_EMPLOYEE_ROLES.includes(record.role) && (
+        <>
+          <button className="text-action" onClick={() => openEdit(record)}>Edit</button>
+          <button className="text-action" onClick={() => runUserAction(record, record.active ? "deactivate" : "activate")}>{record.active ? "Deactivate" : "Activate"}</button>
+          <button className="text-action" onClick={() => runUserAction(record, "reset")}>Reset access</button>
+        </>
+      )
+      : undefined;
+
+  return (
+    <div className="module-page">
+      {!compact && <div className="page-heading-row">
+        <div>
+          <div className="eyebrow">{page.family === "inventory" ? "INVENTORY" : page.family.toUpperCase()}</div>
+          <h1>{page.title}</h1>
+          <p>{page.description}</p>
+        </div>
+        <div className="heading-actions">
+          {columns.length > 0 && <Button variant="secondary" onClick={exportCsv}><ArrowDownToLine size={16} />Export CSV</Button>}
+          {config?.canCreate && page.key !== "usersRoles" && <Button onClick={openNew}><Plus size={17} />{page.primaryAction || "Add record"}</Button>}
+        </div>
+      </div>}
+      {!compact && <div className="stat-grid stat-grid-compact">
+        <StatCard label="Total records" value={(pagination.total || 0).toLocaleString()} icon={FilePlus2} tone="blue" />
+        <StatCard label="Current page" value={records.length.toLocaleString()} icon={Eye} tone="teal" />
+        {amountColumn && <StatCard label="Value on this page" value={formatTnd(pageValue)} icon={ArrowDownToLine} tone="navy" />}
+      </div>}
+
+      <section className="content-card">
+        <div className="card-toolbar">
+          <div><h2>{page.key === "outstandingInvoices" ? "Open receivables" : page.title}</h2><span>{pagination.total || 0} records</span></div>
+          <div className="toolbar-controls">
+            {config?.searchable && <label className="table-search"><Search size={16} /><input placeholder={page.searchPlaceholder || `Search ${page.title.toLowerCase()}...`} value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} /></label>}
+            {statusOptions.length > 0 && <label className="filter-select"><select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(1); }}><option value="">All statuses</option>{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}</select><ChevronDown size={14} /></label>}
+            <button className="toolbar-icon" aria-label="Print table" onClick={() => window.print()}><Printer size={16} /></button>
+          </div>
+        </div>
+        {loading
+          ? <div className="loading-page"><span className="loading-spinner" />Loading live data…</div>
+          : error
+            ? <div className="empty-state"><strong>Data could not be loaded</strong><span>{error}</span><Button variant="secondary" size="sm" onClick={refresh}>Retry</Button></div>
+            : <DataTable
+              columns={columns}
+              rows={records}
+              onEdit={config?.canUpdate && !config?.userActions ? openEdit : undefined}
+              rowActions={rowActions}
+            />}
+        <Pagination page={pageNumber} pages={pages} onChange={setPageNumber} />
+      </section>
+
+      {page.key === "usersRoles" && <InvitationsPage embedded />}
+
+      <Modal
+        open={formOpen}
+        title={editing ? "Edit record" : page.primaryAction || "Add record"}
+        description={`Enter the details to ${editing ? "update" : "create"} this record.`}
+        onClose={() => setFormOpen(false)}
+      >
+        <ResourceForm
+          fields={managerFields}
+          initialValues={editing?.formValues || {}}
+          onSubmit={save}
+          onCancel={() => setFormOpen(false)}
+          submitLabel={editing ? "Save changes" : page.primaryAction || "Save"}
+        />
+      </Modal>
+    </div>
+  );
+}
+
+function MockResourcePage({ page, compact = false }) {
   const { records, create, update, remove } = useMockResource(page.dataKey);
   const { notify } = useToast();
   const navigate = useNavigate();

@@ -29,8 +29,23 @@ function refreshSession() {
 }
 
 const PUBLIC = ["/auth/login", "/auth/forgot-password", "/auth/reset-password", "/auth/invitations/accept"];
-const toError = (error) =>
-  new Error(error.response?.data?.message || error.message || "The request could not be completed.", { cause: error });
+const toError = async (error) => {
+  let body = error.response?.data;
+  if (typeof Blob !== "undefined" && body instanceof Blob) {
+    const text = await body.text();
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = { message: text };
+    }
+  }
+  const details = Array.isArray(body?.details) ? body.details.join("; ") : body?.details;
+  const message = [body?.message, details].filter(Boolean).join(": ")
+    || body?.error?.message
+    || error.message
+    || "The request could not be completed.";
+  return new Error(message, { cause: error });
+};
 
 apiClient.interceptors.response.use(
   (response) => response,
@@ -42,11 +57,11 @@ apiClient.interceptors.response.use(
       try {
         await refreshSession();
       } catch {
-        return Promise.reject(toError(error));
+        return Promise.reject(await toError(error));
       }
       return apiClient(config);
     }
-    return Promise.reject(toError(error));
+    return Promise.reject(await toError(error));
   },
 );
 

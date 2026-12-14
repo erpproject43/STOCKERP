@@ -59,6 +59,7 @@ export function StatusBadge({ value }) {
   let tone = "neutral";
   if (/paid|active|completed|delivered|accepted|received|ready|approved|reconciled/.test(normalized)) tone = "success";
   if (/unpaid|overdue|low stock|rejected|cancelled|error/.test(normalized)) tone = "danger";
+  if (/inactive|unpaid|overdue|low stock|rejected|cancelled|error/.test(normalized)) tone = "danger";
   if (/partial|progress|transit|sent|draft|awaiting|pending|unread|due/.test(normalized)) tone = "warning";
   return <span className={`status-badge status-${tone}`}><span className="status-dot" />{value || "Pending"}</span>;
 }
@@ -86,9 +87,9 @@ export function DataTable({ columns = [], rows = [], onEdit, onDelete, onRowClic
         <thead><tr>{columns.map(([key, label]) => <th key={key}>{label}</th>)}{(onEdit || onDelete || rowActions) && <th className="table-action-heading">Actions</th>}</tr></thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} onClick={() => onRowClick?.(row)} className={onRowClick ? "clickable-row" : ""}>
+            <tr key={row._id || row.id} onClick={() => onRowClick?.(row)} className={onRowClick ? "clickable-row" : ""}>
               {columns.map(([key, , type]) => {
-                const value = row[key];
+                const value = key.split(".").reduce((current, part) => current?.[part], row);
                 return (
                   <td key={key} className={type === "currency" || typeof value === "number" ? "numeric-cell" : ""}>
                     {type === "currency" ? formatTnd(value) : type === "date" ? formatDate(value) : type === "status" ? <StatusBadge value={value} /> : value ?? "—"}
@@ -126,12 +127,15 @@ export function FormField({ field, value, onChange, error }) {
       {field.type === "select" ? (
         <select {...shared}>
           <option value="">Select {field.label.toLowerCase()}</option>
-          {field.options?.map((option) => <option key={option} value={option}>{option}</option>)}
+          {field.options?.map((option) => {
+  const { value: optionValue, label } = typeof option === "object" ? option : { value: option, label: option };
+  return <option key={optionValue} value={optionValue}>{label}</option>;
+})}
         </select>
       ) : field.type === "textarea" ? (
         <textarea {...shared} rows={3} />
       ) : (
-        <input {...shared} type={field.type || "text"} min={field.type === "number" ? "0" : undefined} step={field.type === "number" ? "0.001" : undefined} />
+        <input {...shared} type={field.type || "text"} min={field.type === "number" && !field.allowNegative ? "0" : undefined} step={field.type === "number" ? "0.001" : undefined} />
       )}
       {error && <small className="field-error">{error}</small>}
     </label>

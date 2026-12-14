@@ -62,7 +62,7 @@ export default function AcceptInvitationPage() {
           </>
         ) : (
           <>
-            <p>{invitation.email} · {invitation.role}</p>
+            <p>{invitation.email} · {{ Warehouse: "Warehouse Staff", Sales: "Sales Agent", Purchase: "Purchase Agent" }[invitation.role] ?? invitation.role}</p>
             <form className="auth-form" onSubmit={submit} noValidate>
               {field("name", "Your full name")}
               {field("phone", "Phone number", "tel")}

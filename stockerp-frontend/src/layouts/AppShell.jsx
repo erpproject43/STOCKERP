@@ -8,8 +8,8 @@ import {
   Package, PackageCheck, ReceiptText, Search, Settings2, ShieldCheck,
   ShoppingCart, Tags, TrendingUp, Truck, UsersRound, Wallet, Warehouse, X,
 } from "lucide-react";
-import { APP_NAME, NAV_GROUPS, ADMIN_NAV_GROUPS } from "../config/appConfig.js";
-import { ERP_PAGES } from "../routes/pageRegistry.js";
+import { APP_NAME, NAV_GROUPS, ADMIN_NAV_GROUPS, MANAGER_NAV_GROUPS , WAREHOUSE_NAV_GROUPS } from "../config/appConfig.js";
+import { ERP_PAGES, MANAGER_PAGE_KEYS } from "../routes/pageRegistry.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { IconButton } from "../components/ui.jsx";
@@ -19,7 +19,7 @@ function NavigationIcon({ name, size = 17 }) {
     LayoutDashboard, Package, Tags, Warehouse, ArrowLeftRight, MoveRight,
     ClipboardCheck, Truck, ShoppingCart, PackageCheck, UsersRound, FileText,
     ClipboardList, ChartNoAxesCombined, ReceiptText, Wallet, CircleDollarSign,
-    Banknote, TrendingUp, ChartColumn, Boxes, Clock3, Building2, ShieldCheck,
+    Banknote, TrendingUp, ChartColumn, Boxes, Clock3, Building2, ShieldCheck, Settings2,
     Bell, CreditCard,
   };
   const Icon = icons[name] || Circle;
@@ -51,10 +51,16 @@ export default function AppShell({ children }) {
   const [showSearch, setShowSearch] = useState(false);
 
   const isAdmin = user?.role === "Admin";
-  const navGroups = isAdmin ? ADMIN_NAV_GROUPS : NAV_GROUPS;
+const isManager = user?.role === "Manager";
+const isWarehouse = user?.role === "Warehouse";
+const navGroups = isAdmin
+  ? ADMIN_NAV_GROUPS
+  : isManager ? MANAGER_NAV_GROUPS
+    : isWarehouse ? WAREHOUSE_NAV_GROUPS
+      : NAV_GROUPS;
   const pageList = useMemo(() => (isAdmin
     ? ADMIN_NAV_GROUPS.flatMap((group) => group.items).map((item) => ({ key: item.path, path: item.path, title: item.label, description: "" }))
-    : ERP_PAGES), [isAdmin]);
+    : isManager ? ERP_PAGES.filter((item) => MANAGER_PAGE_KEYS.has(item.key)) : ERP_PAGES), [isAdmin, isManager]);
   const initials = (user?.name || user?.email || "?").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   const page = pageList.find((item) => matchPath({ path: item.path, end: true }, location.pathname));
@@ -143,7 +149,7 @@ export default function AppShell({ children }) {
             <span className="topbar-divider" />
             {!isAdmin && (
               <>
-                <IconButton label="View notifications" onClick={() => navigate("/app/admin/notifications")}><Bell size={18} /><i className="notification-dot" /></IconButton>
+                {!isManager && <IconButton label="View notifications" onClick={() => navigate("/app/admin/notifications")}><Bell size={18} /><i className="notification-dot" /></IconButton>}
                 <IconButton label="Company settings" onClick={() => navigate("/app/admin/company")}><Settings2 size={18} /></IconButton>
               </>
             )}
@@ -151,7 +157,7 @@ export default function AppShell({ children }) {
           </div>
         </header>
         <main className="page-content">{children}</main>
-        <footer className="app-footer"><span>© 2026 STOCKERP</span><span>All amounts in Tunisian dinar (TND)</span><button onClick={() => notify("You are using the local STOCKERP demo workspace.", "info")}>System status <i /></button></footer>
+        <footer className="app-footer"><span>© 2026 STOCKERP</span><span>All amounts in Tunisian dinar (TND)</span><button onClick={() => notify(isManager ? "Manager pages use live company APIs." : "You are using the local STOCKERP demo workspace.", "info")}>System status <i /></button></footer>
       </div>
     </div>
   );

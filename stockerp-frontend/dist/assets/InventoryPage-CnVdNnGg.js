@@ -1,0 +1,1 @@
+import{j as o}from"./index-BHChdNIO.js";import{R as t}from"./ResourcePage-CLlk1OmB.js";import"./managerService-C6H3LZ30.js";import"./plus-Db-E2GRS.js";import"./eye-BKc8-s7e.js";import"./arrow-right-4o1qCGSh.js";function n({page:r}){return o.jsx(t,{page:r})}export{n as default};

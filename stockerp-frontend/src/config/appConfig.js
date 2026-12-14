@@ -66,6 +66,87 @@ export const NAV_GROUPS = [
     ],
   },
 ];
+
+export const MANAGER_NAV_GROUPS = [
+  {
+    label: "Overview",
+    items: [{ label: "Dashboard", path: "/app/dashboard", icon: "LayoutDashboard" }],
+  },
+  {
+    label: "Catalogue",
+    items: [
+      { label: "Products", path: "/app/inventory/products", icon: "Package" },
+      { label: "Categories", path: "/app/inventory/categories", icon: "Tags" },
+      { label: "Warehouses", path: "/app/inventory/warehouses", icon: "Warehouse" },
+    ],
+  },
+  {
+    label: "Stock",
+    items: [
+      { label: "Stock levels", path: "/app/inventory/stock", icon: "Boxes" },
+      { label: "Movements", path: "/app/inventory/movements", icon: "ArrowLeftRight" },
+      { label: "Adjustments", path: "/app/inventory/adjustments", icon: "ClipboardCheck" },
+    ],
+  },
+  {
+    label: "Supervision & reports",
+    items: [
+      { label: "Purchase orders", path: "/app/purchasing/orders", icon: "ShoppingCart" },
+      { label: "Goods receipts", path: "/app/purchasing/receipts", icon: "PackageCheck" },
+      { label: "Quotations", path: "/app/sales/quotations", icon: "FileText" },
+      { label: "Customer orders", path: "/app/sales/orders", icon: "ClipboardList" },
+      { label: "Deliveries", path: "/app/sales/deliveries", icon: "Truck" },
+      { label: "Invoices", path: "/app/finance/invoices", icon: "ReceiptText" },
+      { label: "Payments", path: "/app/finance/payments", icon: "Wallet" },
+      { label: "Outstanding invoices", path: "/app/finance/outstanding", icon: "CircleDollarSign" },
+      { label: "Sales report", path: "/app/reports/sales", icon: "TrendingUp" },
+      { label: "Purchases report", path: "/app/reports/purchases", icon: "ChartColumn" },
+      { label: "Inventory report", path: "/app/reports/inventory", icon: "Boxes" },
+      { label: "Receivables report", path: "/app/reports/aging", icon: "Clock3" },
+    ],
+  },
+  {
+    label: "Team",
+    items: [{ label: "Users", path: "/app/admin/users", icon: "ShieldCheck" }],
+  },
+  {
+    label: "Settings",
+    items: [{ label: "Company settings", path: "/app/admin/company", icon: "Building2" }],
+  },
+];
+
+export const WAREHOUSE_NAV_GROUPS = [
+  {
+    label: "Overview",
+    items: [{ label: "Dashboard", path: "/app/dashboard", icon: "LayoutDashboard" }],
+  },
+  {
+    label: "Catalogue",
+    items: [
+      { label: "Products", path: "/app/inventory/products", icon: "Package" },
+      { label: "Categories", path: "/app/inventory/categories", icon: "Tags" },
+      { label: "Warehouses", path: "/app/inventory/warehouses", icon: "Warehouse" },
+    ],
+  },
+  {
+    label: "Stock",
+    items: [
+      { label: "Stock levels", path: "/app/inventory/stock", icon: "Boxes" },
+      { label: "Movements", path: "/app/inventory/movements", icon: "ArrowLeftRight" },
+      { label: "My adjustments", path: "/app/inventory/adjustments", icon: "ClipboardCheck" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { label: "Goods receipts", path: "/app/purchasing/receipts", icon: "PackageCheck" },
+      { label: "Deliveries", path: "/app/sales/deliveries", icon: "Truck" },
+      { label: "Stock transfers", path: "/app/inventory/transfers", icon: "MoveRight" },
+      { label: "Inventory counts", path: "/app/inventory/counts", icon: "ClipboardCheck" },
+    ],
+  },
+];
+
 export const ADMIN_NAV_GROUPS = [
   {
     label: "Platform",
